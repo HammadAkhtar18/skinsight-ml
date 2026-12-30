@@ -3,9 +3,10 @@
 # Large raw datasets MUST stay outside Git (data/raw/ is git-ignored).
 
 dataset:
-  name: "dermnet_21class_candidate"
-  version: "0.1.0-draft"
-  status: "pending_local_download_and_audit"
+  name: "dermnet_21class"
+  version: "1.0.0-pending-audit"
+  status: "selected_pending_local_download_and_audit"
+  kaggle_slug: "shubhamgoel27/dermnet"
   raw_root: "ai/data/raw/dermnet"
   manifests_dir: "ai/data/manifests/dermnet_audit_v1"
   label_mapping_file: "configs/label_mapping_21class.yaml"
@@ -38,6 +39,8 @@ splits:
 external_eval_only:
   - name: "scin"
     role: "smartphone_domain_shift_and_ood"
+  - name: "dermacon_in"
+    role: "south_asian_skin_tone_external_validation"
   - name: "pad_ufes_20"
     role: "clinical_smartphone_cross_domain"
   - name: "ddi"

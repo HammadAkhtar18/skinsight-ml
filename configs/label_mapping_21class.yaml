@@ -1,9 +1,9 @@
 # SkinSight AI — Proposed Canonical 21-Class Label Mapping (Draft v1.0)
 #
-# STATUS: PROPOSAL — Pending FYP team & supervisor sign-off AND local dataset audit.
-# Do NOT train production models until raw archive is downloaded and audited.
+# STATUS: APPROVED BY TEAM (2026-12-30) — Pending local raw archive download & audit.
+# Do NOT start full model training until audit_dataset.py --make-splits passes.
 #
-# Primary Source Candidate:
+# Primary Source Selected:
 #   DermNet 23-Class Dataset (Kaggle mirror: shubhamgoel27/dermnet)
 #   Origin: www.dermnet.com (online dermatology education atlas)
 #   Total raw images (reported in literature): ~19,559 (15,557 train / 4,002 test)
@@ -19,7 +19,7 @@
 #   SkinSight AI MUST frame outputs as educational/triage screening only, NOT as
 #   independent clinical diagnosis or cancer confirmation.
 
-schema_version: "1.0-draft"
+schema_version: "1.0-approved-pending-audit"
 num_classes: 21
 primary_source: "dermnet_23_kaggle"
 excluded_raw_classes:
