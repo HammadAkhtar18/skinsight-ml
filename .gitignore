@@ -1,0 +1,52 @@
+# Large datasets and raw images — NEVER commit to Git
+data/
+raw_data/
+datasets/
+*.jpg
+*.jpeg
+*.png
+*.bmp
+*.tif
+*.tiff
+*.webp
+*.zip
+*.tar
+*.tar.gz
+*.7z
+
+# Generated heavy outputs (commit only small audit summaries & manifests if desired)
+reports/plots/
+*.npy
+*.npz
+*.parquet
+
+# Model weights and checkpoints
+models/
+checkpoints/
+*.pt
+*.pth
+*.ckpt
+*.pkl
+*.joblib
+*.onnx
+*.tflite
+
+# MLflow tracking artifacts
+mlruns/
+mlartifacts/
+*.db
+
+# Python / Jupyter
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.ipynb_checkpoints/
+.pytest_cache/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

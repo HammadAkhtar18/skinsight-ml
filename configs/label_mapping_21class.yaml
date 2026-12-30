@@ -1,0 +1,277 @@
+# SkinSight AI — Proposed Canonical 21-Class Label Mapping (Draft v1.0)
+#
+# STATUS: PROPOSAL — Pending FYP team & supervisor sign-off AND local dataset audit.
+# Do NOT train production models until raw archive is downloaded and audited.
+#
+# Primary Source Candidate:
+#   DermNet 23-Class Dataset (Kaggle mirror: shubhamgoel27/dermnet)
+#   Origin: www.dermnet.com (online dermatology education atlas)
+#   Total raw images (reported in literature): ~19,559 (15,557 train / 4,002 test)
+#   Exact-hash deduplicated total (reported by IROJ 2026): ~17,826
+#   LICENSE WARNING: Commercial DermNet NZ image datasets require paid per-image
+#   licensing (https://dermnetnz.org/dermatology-image-dataset). The Kaggle mirror
+#   is widely used for academic research only; verify rights before any deployment
+#   or public redistribution.
+#
+# IMPORTANT CLINICAL DISCLAIMER:
+#   Multiple DermNet super-categories are COMPOSITE labels that group benign and
+#   malignant conditions (e.g., Melanoma + Nevi + Moles; AK + BCC + Malignant).
+#   SkinSight AI MUST frame outputs as educational/triage screening only, NOT as
+#   independent clinical diagnosis or cancer confirmation.
+
+schema_version: "1.0-draft"
+num_classes: 21
+primary_source: "dermnet_23_kaggle"
+excluded_raw_classes:
+  - raw_label: "Systemic Disease"
+    reported_total: 758
+    rationale: >
+      Heterogeneous catch-all bucket representing cutaneous signs of diverse
+      internal systemic disorders with no coherent visual morphology. High label
+      entropy harms classifier calibration and provides low triage specificity.
+  - raw_label: "Hair Loss Photos Alopecia and Other Hair Diseases"
+    reported_total: 299
+    rationale: >
+      Hair/scalp trichology domain rather than focal skin-surface lesion. Small
+      sample count (299 raw; ~239 train) and severe occlusion by hair shafts.
+      (Alternative drop candidate for team review: "Herpes HPV and Other STDs
+      Photos" due to sensitive anatomical content and HPV/wart overlap.)
+
+canonical_classes:
+  - id: 0
+    canonical_name: "acne_rosacea"
+    display_name: "Acne & Rosacea"
+    dermnet_raw_label: "Acne and Rosacea Photos"
+    reported_train: 840
+    reported_test: 312
+    is_composite: true
+    risk_tier: "routine"
+    notes: "Groups acne vulgaris and rosacea; both primarily facial inflammatory."
+
+  - id: 1
+    canonical_name: "ak_bcc_malignant"
+    display_name: "Actinic Keratosis, BCC & Other Malignant Lesions"
+    dermnet_raw_label: "Actinic Keratosis Basal Cell Carcinoma and Other Malignant Tumors"
+    reported_train: 1149
+    reported_test: 288
+    is_composite: true
+    risk_tier: "urgent_referral"
+    notes: "HIGH-RISK COMPOSITE. Matches DermNet's folder name (may appear as '...Malignant Lesions' in some mirrors). Always advise prompt dermatologist evaluation."
+
+  - id: 2
+    canonical_name: "atopic_dermatitis"
+    display_name: "Atopic Dermatitis"
+    dermnet_raw_label: "Atopic Dermatitis Photos"
+    reported_train: 489
+    reported_test: 123
+    is_composite: false
+    risk_tier: "routine"
+    notes: "TAXONOMY OVERLAP WARNING: Clinically a subtype of eczema (class id 5). Expect high inter-class confusion with 'eczema'; report confusion matrix pair explicitly."
+
+  - id: 3
+    canonical_name: "bullous_disease"
+    display_name: "Bullous Disease"
+    dermnet_raw_label: "Bullous Disease Photos"
+    reported_train: 448
+    reported_test: 113
+    is_composite: true
+    risk_tier: "prompt_referral"
+    notes: "Blistering disorders (e.g., pemphigus, bullous pemphigoid)."
+
+  - id: 4
+    canonical_name: "bacterial_infections"
+    display_name: "Cellulitis, Impetigo & Bacterial Infections"
+    dermnet_raw_label: "Cellulitis Impetigo and other Bacterial Infections"
+    reported_train: 288
+    reported_test: 73
+    is_composite: true
+    risk_tier: "prompt_referral"
+    notes: "Low sample count (~361 raw). Monitor minority-class recall and F1."
+
+  - id: 5
+    canonical_name: "eczema"
+    display_name: "Eczema"
+    dermnet_raw_label: "Eczema Photos"
+    reported_train: 1235
+    reported_test: 309
+    is_composite: true
+    risk_tier: "routine"
+    notes: "TAXONOMY OVERLAP WARNING: Overlaps clinically with 'atopic_dermatitis' (class id 2) and 'contact_dermatitis' (class id 11)."
+
+  - id: 6
+    canonical_name: "exanthems_drug_eruptions"
+    display_name: "Exanthems & Drug Eruptions"
+    dermnet_raw_label: "Exanthems and Drug Eruptions"
+    reported_train: 404
+    reported_test: 101
+    is_composite: true
+    risk_tier: "prompt_referral"
+    notes: "Widespread maculopapular/drug rashes; symptom history matters clinically."
+
+  - id: 7
+    canonical_name: "herpes_hpv_std"
+    display_name: "Herpes, HPV & Other STDs"
+    dermnet_raw_label: "Herpes HPV and Other STDs Photos"
+    reported_train: 405
+    reported_test: 102
+    is_composite: true
+    risk_tier: "prompt_referral"
+    notes: "CONTENT/OVERLAP WARNING: Contains sensitive anatomical imagery and overlaps visually/etiologically with 'warts_molluscum_viral' (HPV)."
+
+  - id: 8
+    canonical_name: "pigmentation_disorders"
+    display_name: "Light Diseases & Pigmentation Disorders"
+    dermnet_raw_label: "Light Diseases and Disorders of Pigmentation"
+    reported_train: 568
+    reported_test: 143
+    is_composite: true
+    risk_tier: "routine"
+    notes: "Includes vitiligo, sun-damaged skin, hyper/hypopigmentation."
+
+  - id: 9
+    canonical_name: "lupus_connective_tissue"
+    display_name: "Lupus & Connective Tissue Diseases"
+    dermnet_raw_label: "Lupus and Other Connective Tissue Diseases"
+    reported_train: 420
+    reported_test: 105
+    is_composite: true
+    risk_tier: "prompt_referral"
+    notes: "Heterogeneous autoimmune skin manifestations."
+
+  - id: 10
+    canonical_name: "melanoma_nevi_moles"
+    display_name: "Melanoma, Nevi & Moles"
+    dermnet_raw_label: "Melanoma Skin Cancer Nevi and Moles"
+    reported_train: 463
+    reported_test: 116
+    is_composite: true
+    risk_tier: "urgent_referral"
+    notes: "CRITICAL LIMITATION: Combines benign nevi/moles AND malignant melanoma in one label. Cannot be reported as standalone melanoma detection sensitivity."
+
+  - id: 11
+    canonical_name: "nail_fungus_disease"
+    display_name: "Nail Fungus & Other Nail Diseases"
+    dermnet_raw_label: "Nail Fungus and Other Nail Diseases"
+    reported_train: 1040
+    reported_test: 261
+    is_composite: true
+    risk_tier: "routine"
+    notes: "Onychomycosis and non-fungal nail dystrophies; distinct anatomical context."
+
+  - id: 12
+    canonical_name: "contact_dermatitis"
+    display_name: "Poison Ivy & Other Contact Dermatitis"
+    dermnet_raw_label: "Poison Ivy Photos and Other Contact Dermatitis"
+    reported_train: 260
+    reported_test: 65
+    is_composite: true
+    risk_tier: "routine"
+    notes: "Low sample count (~325 raw); visual overlap with eczema/urticaria."
+
+  - id: 13
+    canonical_name: "psoriasis_lichen_planus"
+    display_name: "Psoriasis, Lichen Planus & Related"
+    dermnet_raw_label: "Psoriasis Pictures Lichen Planus and Related Diseases"
+    reported_train: 1405
+    reported_test: 352
+    is_composite: true
+    risk_tier: "routine"
+    notes: "Largest DermNet category (~1,757 raw). Monitor for majority-class bias."
+
+  - id: 14
+    canonical_name: "scabies_infestations"
+    display_name: "Scabies, Lyme & Other Infestations"
+    dermnet_raw_label: "Scabies Lyme Disease and Other Infestations"
+    reported_train: 431
+    reported_test: 108
+    is_composite: true
+    risk_tier: "prompt_referral"
+    notes: "Includes bites and parasitic/arthropod infestations."
+
+  - id: 15
+    canonical_name: "seborrheic_keratosis_benign"
+    display_name: "Seborrheic Keratoses & Benign Tumors"
+    dermnet_raw_label: "Seborrheic Keratoses and Other Benign Tumors"
+    reported_train: 1371
+    reported_test: 343
+    is_composite: true
+    risk_tier: "routine"
+    notes: "Second largest category (~1,714 raw); visual overlap with pigmented lesions."
+
+  - id: 16
+    canonical_name: "tinea_fungal_infections"
+    display_name: "Tinea, Ringworm, Candidiasis & Fungal"
+    dermnet_raw_label: "Tinea Ringworm Candidiasis and Other Fungal Infections"
+    reported_train: 1300
+    reported_test: 325
+    is_composite: true
+    risk_tier: "routine"
+    notes: "Third largest category (~1,625 raw). Clinically important to avoid confusing with eczema."
+
+  - id: 17
+    canonical_name: "urticaria_hives"
+    display_name: "Urticaria (Hives)"
+    dermnet_raw_label: "Urticaria Hives"
+    reported_train: 212
+    reported_test: 53
+    is_composite: false
+    risk_tier: "routine"
+    notes: "SMALLEST CLASS (~265 raw). High risk of overfitting; consider class-weighted loss / focal loss."
+
+  - id: 18
+    canonical_name: "vascular_tumors"
+    display_name: "Vascular Tumors"
+    dermnet_raw_label: "Vascular Tumors"
+    reported_train: 482
+    reported_test: 121
+    is_composite: true
+    risk_tier: "prompt_referral"
+    notes: "Hemangiomas and other benign/malignant vascular proliferations."
+
+  - id: 19
+    canonical_name: "vasculitis"
+    display_name: "Vasculitis"
+    dermnet_raw_label: "Vasculitis Photos"
+    reported_train: 416
+    reported_test: 105
+    is_composite: true
+    risk_tier: "prompt_referral"
+    notes: "Purpuric/inflammatory vascular lesions."
+
+  - id: 20
+    canonical_name: "warts_molluscum_viral"
+    display_name: "Warts, Molluscum & Viral Infections"
+    dermnet_raw_label: "Warts Molluscum and Other Viral Infections"
+    reported_train: 1086
+    reported_test: 272
+    is_composite: true
+    risk_tier: "routine"
+    notes: "Partial overlap with 'herpes_hpv_std' (class id 7) on HPV/viral warts."
+
+# External datasets kept SEPARATE from main training by default (no silent mixing).
+# Any future merge requires explicit approval + documented domain-shift ablation.
+external_reference_datasets:
+  ham10000:
+    modality: "dermoscopic"
+    compatible_for_direct_merge: false
+    reason: "Dermoscopic modality mismatch vs DermNet clinical photos; use ONLY for separate dermoscopy ablation or OOD/auxiliary benchmark."
+  isic_2019:
+    modality: "dermoscopic"
+    compatible_for_direct_merge: false
+    reason: "Dermoscopic modality mismatch and includes HAM10000 overlap."
+  pad_ufes_20:
+    modality: "clinical_smartphone"
+    compatible_for_direct_merge: "partial_external_eval"
+    reason: "Smartphone clinical photos of 6 neoplasm/lesion classes (ACK, BCC, MEL, NEV, SCC, SEK). Strong candidate for external OOD / cross-domain evaluation on overlapping composite labels."
+  fitzpatrick17k:
+    modality: "clinical_atlas"
+    compatible_for_direct_merge: false
+    reason: "Shares DermNet as a major upstream source (12,672 of 16,577 images per CleanPatrick)! Merging without cross-dataset pHash deduplication causes SEVERE train/test leakage. Best used for skin-tone (FST I-VI) fairness evaluation after deduplication."
+  ddi:
+    modality: "clinical_biopsy_proven"
+    compatible_for_direct_merge: "external_eval_only"
+    reason: "656 biopsy-proven images balanced across FST I-VI. Keep strictly held-out for fairness/skin-tone robustness audit."
+  scin:
+    modality: "clinical_crowdsourced_smartphone"
+    compatible_for_direct_merge: "external_eval_and_ood"
+    reason: "10,000+ crowdsourced US images with weighted differential labels + FST/MST. Excellent for real-world smartphone domain-shift and OOD calibration testing."
