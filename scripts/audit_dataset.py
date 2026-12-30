@@ -538,6 +538,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     p.add_argument("--output-dir", type=Path, required=True, help="Directory to write audit reports and CSV manifests.")
     p.add_argument("--dhash-threshold", type=int, default=6, help="Max Hamming distance for near-duplicate clustering (0-64).")
     p.add_argument("--metadata-csv", type=Path, default=None, help="Optional CSV with patient_id/lesion_id grouping.")
+    p.add_argument("--exclude-labels", nargs="*", default=[], help="Raw folder labels to exclude (e.g., dropped DermNet classes).")
     p.add_argument("--make-splits", action="store_true", help="Generate leakage-free train/val/test CSV manifests.")
     p.add_argument("--train-ratio", type=float, default=0.70)
     p.add_argument("--val-ratio", type=float, default=0.15)
@@ -555,6 +556,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     meta_map = load_metadata_group_map(args.metadata_csv)
     records = scan_dataset(args.data_dir, metadata_group_map=meta_map)
+    if args.exclude_labels:
+        excluded_lc = {lbl.strip().lower() for lbl in args.exclude_labels}
+        before_n = len(records)
+        records = [r for r in records if r.raw_label.strip().lower() not in excluded_lc]
+        print(f"[INFO] Excluded {before_n - len(records)} images matching --exclude-labels ({len(excluded_lc)} classes).", file=sys.stderr)
     clusters = cluster_duplicates(records, dhash_threshold=args.dhash_threshold)
 
     # Export full inventory

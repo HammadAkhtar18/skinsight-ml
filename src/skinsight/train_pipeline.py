@@ -5,17 +5,17 @@ GATE: This script enforces pre-training hygiene and refuses to run unless:
   1. Verified leakage-free manifests exist:
        train_manifest.csv, val_manifest.csv, test_manifest.csv
   2. Zero SHA-256 or cluster_id overlap is confirmed across splits.
-  3. All required ML dependencies (numpy, pandas, scikit-learn, torch, mlflow)
-     are installed in the active environment.
 
 Supported experiment modes (`--mode`):
-  - classical:   Handcrafted features -> StandardScaler (fit on train ONLY) ->
+  - check_gate:  Verify manifest integrity & checksums only.
+  - classical:   Handcrafted features -> StandardScaler (train only) ->
                  SVM (RBF), Random Forest, and KNN baselines.
-  - custom_cnn:  PyTorch SkinSightCustomCNN trained from scratch with class-weighted
-                 loss, cosine LR, early stopping on val Macro-F1, and frozen val
-                 temperature scaling + OOD threshold selection.
-  - fusion:      Concatenated L2-normalized CNN embeddings + scaled handcrafted
-                 features -> Fusion MLP & Fusion SVM/RF ablations.
+  - custom_cnn:  PyTorch SkinSightCustomCNN trained from scratch + calibration +
+                 OOD thresholds + untouched test eval + embedding export.
+  - mobilenetv2: Pretrained MobileNetV2 transfer learning (freeze warm-up +
+                 fine-tuning) + calibration + OOD + embedding export.
+  - fusion:      CNN embeddings + scaled handcrafted features -> Fusion MLP,
+                 Fusion SVM, and Fusion Random Forest.
 """
 
 from __future__ import annotations
@@ -89,20 +89,28 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--manifests-dir", type=Path, required=True, help="Directory with train/val/test CSV manifests.")
     p.add_argument("--data-dir", type=Path, required=True, help="Root directory containing raw images (outside Git).")
     p.add_argument("--label-map", type=Path, default=Path("configs/label_mapping_21class.yaml"))
-    p.add_argument("--mode", choices=("check_gate", "classical", "custom_cnn", "fusion"), default="check_gate")
+    p.add_argument(
+        "--mode",
+        choices=("check_gate", "classical", "custom_cnn", "mobilenetv2", "fusion"),
+        default="check_gate",
+    )
     p.add_argument("--enhance-clahe", action="store_true", help="Enable LAB-space CLAHE enhancement ablation.")
     p.add_argument("--mlflow-experiment", type=str, default="skinsight-21class")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--epochs", type=int, default=40)
     p.add_argument("--batch-size", type=int, default=32)
     p.add_argument("--lr", type=float, default=3e-4)
+    p.add_argument("--num-workers", type=int, default=2)
+    p.add_argument("--freeze-epochs", type=int, default=5)
+    p.add_argument("--patience", type=int, default=8)
+    p.add_argument("--embeddings-dir", type=Path, default=None, help="Directory containing exported *.npz features for fusion.")
+    p.add_argument("--class-mapping", type=Path, default=None, help="class_mapping.json exported by CNN run (for fusion).")
     p.add_argument("--output-dir", type=Path, default=Path("runs/latest"))
     return p
 
 
 def _run_classical(args: argparse.Namespace, gate_info: Dict[str, object]) -> None:
     """Classical baseline workflow (SVM-RBF, Random Forest, KNN) with strict train-only scaling."""
-    import mlflow  # type: ignore
     import numpy as np  # type: ignore
     from PIL import Image
     from sklearn.ensemble import RandomForestClassifier  # type: ignore
@@ -128,11 +136,12 @@ def _run_classical(args: argparse.Namespace, gate_info: Dict[str, object]) -> No
 
     X_train, y_train = load_split(args.manifests_dir / "train_manifest.csv")
     X_val, y_val = load_split(args.manifests_dir / "val_manifest.csv")
-    # NOTE: test_manifest.csv is deliberately NOT touched during model selection.
+    X_test, y_test = load_split(args.manifests_dir / "test_manifest.csv")
 
     scaler = StandardScaler().fit(X_train)
     X_tr_s = scaler.transform(X_train)
     X_va_s = scaler.transform(X_val)
+    X_te_s = scaler.transform(X_test)
 
     models = {
         "svm_rbf": SVC(C=3.0, kernel="rbf", class_weight="balanced", probability=True, random_state=args.seed),
@@ -142,28 +151,44 @@ def _run_classical(args: argparse.Namespace, gate_info: Dict[str, object]) -> No
         "knn_k11": KNeighborsClassifier(n_neighbors=11, weights="distance", n_jobs=-1),
     }
 
-    mlflow.set_experiment(args.mlflow_experiment)
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    summary: Dict[str, Dict[str, float]] = {}
+
+    try:
+        import mlflow  # type: ignore
+
+        mlflow.set_experiment(args.mlflow_experiment)
+        has_mlflow = True
+    except ImportError:
+        has_mlflow = False
+
     for model_name, clf in models.items():
-        with mlflow.start_run(run_name=f"classical_{model_name}"):
-            mlflow.log_params({
-                "mode": "classical",
-                "model": model_name,
-                "enhance_clahe": args.enhance_clahe,
-                "seed": args.seed,
-                "git_commit": gate_info["git_commit"],
-                "train_count": len(y_train),
-                "val_count": len(y_val),
-                "feature_dim": X_train.shape[1],
-            })
-            clf.fit(X_tr_s, y_train)
-            preds = clf.predict(X_va_s)
-            metrics = {
-                "val_accuracy": float(accuracy_score(y_val, preds)),
-                "val_balanced_accuracy": float(balanced_accuracy_score(y_val, preds)),
-                "val_macro_f1": float(f1_score(y_val, preds, average="macro")),
-            }
-            mlflow.log_metrics(metrics)
-            print(json.dumps({"model": model_name, **metrics}, indent=2))
+        clf.fit(X_tr_s, y_train)
+        val_preds = clf.predict(X_va_s)
+        test_preds = clf.predict(X_te_s)
+        metrics = {
+            "val_accuracy": round(float(accuracy_score(y_val, val_preds)), 5),
+            "val_balanced_accuracy": round(float(balanced_accuracy_score(y_val, val_preds)), 5),
+            "val_macro_f1": round(float(f1_score(y_val, val_preds, average="macro")), 5),
+            "test_accuracy": round(float(accuracy_score(y_test, test_preds)), 5),
+            "test_balanced_accuracy": round(float(balanced_accuracy_score(y_test, test_preds)), 5),
+            "test_macro_f1": round(float(f1_score(y_test, test_preds, average="macro")), 5),
+        }
+        summary[model_name] = metrics
+        print(json.dumps({"model": model_name, **metrics}, indent=2))
+        if has_mlflow:
+            with mlflow.start_run(run_name=f"classical_{model_name}"):
+                mlflow.log_params({
+                    "mode": "classical",
+                    "model": model_name,
+                    "enhance_clahe": args.enhance_clahe,
+                    "seed": args.seed,
+                    "git_commit": gate_info["git_commit"],
+                    "feature_dim": X_train.shape[1],
+                })
+                mlflow.log_metrics(metrics)
+
+    (args.output_dir / "classical_metrics.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
 
 def main() -> int:
@@ -176,13 +201,48 @@ def main() -> int:
     if args.mode == "classical":
         _run_classical(args, gate_info)
         return 0
+    if args.mode in ("custom_cnn", "mobilenetv2"):
+        from skinsight.train_cnn import run_cnn_training
 
-    print(
-        f"[INFO] Gate passed for mode='{args.mode}'. "
-        "Run on your GPU training environment after installing requirements.txt "
-        "and locking the 21-class dataset manifests.",
-        file=sys.stderr,
-    )
+        metrics = run_cnn_training(
+            arch=args.mode,
+            manifests_dir=args.manifests_dir,
+            data_dir=args.data_dir,
+            output_dir=args.output_dir,
+            gate_info=gate_info,
+            label_map_path=args.label_map,
+            enhance_clahe=args.enhance_clahe,
+            epochs=args.epochs,
+            batch_size=args.batch_size,
+            lr=args.lr,
+            freeze_epochs=args.freeze_epochs,
+            patience=args.patience,
+            num_workers=args.num_workers,
+            seed=args.seed,
+            mlflow_experiment=args.mlflow_experiment,
+            export_embeddings=True,
+        )
+        print(json.dumps(metrics, indent=2))
+        return 0
+    if args.mode == "fusion":
+        from skinsight.train_fusion import run_fusion_training
+
+        if not args.embeddings_dir or not args.class_mapping:
+            print("[ERROR] --embeddings-dir and --class-mapping are required for --mode fusion", file=sys.stderr)
+            return 2
+        res = run_fusion_training(
+            embeddings_dir=args.embeddings_dir,
+            output_dir=args.output_dir,
+            class_mapping_path=args.class_mapping,
+            epochs=args.epochs,
+            batch_size=args.batch_size,
+            lr=args.lr,
+            patience=args.patience,
+            seed=args.seed,
+            mlflow_experiment=args.mlflow_experiment,
+        )
+        print(json.dumps(res, indent=2))
+        return 0
     return 0
 
 
