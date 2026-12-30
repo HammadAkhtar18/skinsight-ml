@@ -1,0 +1,48 @@
+# SkinSight AI — Dataset Configuration (Blueprint v1.0)
+# Owned by: Antigravity (AI research agent)
+# Large raw datasets MUST stay outside Git (data/raw/ is git-ignored).
+
+dataset:
+  name: "dermnet_21class_candidate"
+  version: "0.1.0-draft"
+  status: "pending_local_download_and_audit"
+  raw_root: "ai/data/raw/dermnet"
+  manifests_dir: "ai/data/manifests/dermnet_audit_v1"
+  label_mapping_file: "configs/label_mapping_21class.yaml"
+  num_classes: 21
+  min_target_images: 10000
+
+deduplication:
+  exact_hash: "sha256"
+  perceptual_hash: "dhash_64bit"
+  check_horizontal_flip: true
+  dhash_hamming_threshold: 6
+  drop_cross_class_conflicts: true
+  drop_non_canonical_exact_duplicates: true
+  group_by_metadata_keys:
+    - "patient_id"
+    - "lesion_id"
+
+splits:
+  strategy: "stratified_group_by_cluster_id"
+  ratios:
+    train: 0.70
+    val: 0.15
+    test: 0.15
+  seed: 42
+  pool_source_splits_before_resplit: true
+  enforce_zero_overlap:
+    - "sha256"
+    - "cluster_id"
+
+external_eval_only:
+  - name: "scin"
+    role: "smartphone_domain_shift_and_ood"
+  - name: "pad_ufes_20"
+    role: "clinical_smartphone_cross_domain"
+  - name: "ddi"
+    role: "fst_skin_tone_fairness_audit"
+  - name: "skindisnet_originals_only"
+    role: "south_asian_skin_tone_external_eval"
+  - name: "ham10000"
+    role: "separate_dermoscopic_ablation_and_ood_only"

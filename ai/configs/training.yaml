@@ -1,0 +1,75 @@
+# SkinSight AI — Hybrid Local / Colab Training Configuration (Blueprint v1.0)
+# Training MUST NOT start until ai/data/manifests/* passes the leakage gate.
+
+execution:
+  seed: 42
+  deterministic: true
+  environments_supported:
+    - "local_cpu_or_gpu"
+    - "google_colab_gpu"
+  mlflow:
+    tracking_uri: "mlruns"
+    experiment_name: "skinsight-21class"
+    log_artifacts: true
+
+data_loading:
+  image_size: [224, 224]
+  color_space: "RGB"
+  batch_size: 32
+  num_workers: 2
+  pin_memory: true
+
+iqa_and_preprocessing:
+  apply_iqa_gate: true
+  clahe_enhancement_ablation: [false, true]
+  clahe_clip_limit: 2.0
+  clahe_tile_grid: [8, 8]
+  train_only_augmentations:
+    random_horizontal_flip: true
+    random_rotation_deg: 20
+    random_resized_crop_scale: [0.80, 1.0]
+    color_jitter:
+      brightness: 0.15
+      contrast: 0.15
+      saturation: 0.10
+      hue: 0.02
+
+optimization:
+  cnn:
+    epochs: 40
+    optimizer: "adamw"
+    learning_rate: 0.0003
+    weight_decay: 0.0001
+    scheduler: "cosine"
+    warmup_epochs: 3
+    loss: "class_weighted_cross_entropy"
+    label_smoothing: 0.05
+    mixed_precision: true
+    early_stopping_metric: "val_macro_f1"
+    early_stopping_patience: 8
+
+  classical_ml:
+    fit_scaler_on: "train_only"
+    scaler: "StandardScaler"
+    selection_metric: "val_macro_f1"
+
+calibration_and_ood:
+  calibration_method: "temperature_scaling"
+  fit_on: "val_only"
+  ood_methods:
+    - "msp"
+    - "energy"
+    - "mahalanobis"
+  target_id_tpr: 0.95
+
+artifact_bundle:
+  required_files:
+    - "model_weights"
+    - "class_mapping.json"
+    - "preprocessing_config.json"
+    - "training_config.json"
+    - "calibration_thresholds.json"
+    - "dataset_manifest_sha256.json"
+    - "metrics.json"
+    - "confusion_matrix.csv"
+    - "random_seed.txt"
